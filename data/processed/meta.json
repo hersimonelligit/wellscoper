@@ -1,0 +1,17 @@
+{
+  "generatedAt": "2026-10-03T15:09:22.486Z",
+  "wells": 85797,
+  "yacimientos": 879,
+  "productionYears": [
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025",
+    "2026"
+  ],
+  "productionWells": 42174,
+  "productionRows": 6494683,
+  "corteMensual": "2026-08"
+}
