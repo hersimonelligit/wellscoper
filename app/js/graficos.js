@@ -120,7 +120,7 @@ export function chartLineas({ categorias, series, alto = 170, unidad = '', banda
       d += `${abierto ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)} `;
       abierto = true;
     });
-    if (d) svg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${dash}/>`;
+    if (d) svg += `<path class="${dash ? 'chart__serie--punteada' : 'chart__serie'}"${dash ? '' : ' pathLength="1"'} d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${dash}/>`;
     if (n <= 40) {
       s.valores.forEach((v, i) => {
         if (!Number.isFinite(v)) return;
@@ -167,7 +167,7 @@ export function chartBarras({ categorias, series, alto = 170, unidad = '', ancho
       const v = s.valores[i];
       if (!Number.isFinite(v)) return;
       const h = Math.max(v > 0 ? 1 : 0, mt + ih - y(v));
-      svg += `<rect x="${(base + j * anchoBarra).toFixed(1)}" y="${y(v).toFixed(1)}" width="${(anchoBarra - 1).toFixed(
+      svg += `<rect class="chart__barra" x="${(base + j * anchoBarra).toFixed(1)}" y="${y(v).toFixed(1)}" width="${(anchoBarra - 1).toFixed(
         1
       )}" height="${h.toFixed(1)}" fill="${s.color}"><title>${esc(s.nombre)} · ${esc(cat)}: ${fmt(v)} ${esc(
         unidad
@@ -198,8 +198,8 @@ export function chartProyeccion({
   fut,
   inicio,
   unidad = 'm³/mes',
-  colorHist = '#47658a',
-  colorFut = '#0b8f86',
+  colorHist = '#1f2a30',
+  colorFut = '#2f6fb0',
   ancho = 360,
   alto = 190,
 }) {
@@ -257,7 +257,7 @@ export function chartProyeccion({
   hist.forEach((p, i) => {
     d += `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.y).toFixed(1)} `;
   });
-  if (d) svg += `<path d="${d}" fill="none" stroke="${colorHist}" stroke-width="2" stroke-linejoin="round"/>`;
+  if (d) svg += `<path class="chart__serie" pathLength="1" d="${d}" fill="none" stroke="${colorHist}" stroke-width="2" stroke-linejoin="round"/>`;
 
   // proyección (discontinua)
   if (fut.length) {
@@ -288,7 +288,7 @@ export function chartProyeccion({
 /* listas y tablas                                                     */
 /* ------------------------------------------------------------------ */
 /** Lista de barras horizontales (distribuciones), con "Otras" si sobran filas. */
-export function listaBarras(items, { unidad = '', maximo = 6, color = 'var(--turquesa)' } = {}) {
+export function listaBarras(items, { unidad = '', maximo = 6, color = 'var(--acento-dato)' } = {}) {
   const conDatos = items.filter((i) => Number.isFinite(i.valor) && i.valor > 0);
   if (!conDatos.length) return '<p class="nota">Sin datos para mostrar.</p>';
   let top = conDatos.slice(0, maximo);

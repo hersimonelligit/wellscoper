@@ -8,6 +8,7 @@
 import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { sello } from './lib/seguro.mjs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,11 +22,19 @@ const CANDIDATOS = [
 const CHROME = CANDIDATOS.find(existsSync);
 if (!CHROME) throw new Error('No se encontró Chrome/Edge instalado');
 
-const OUT = path.join(ROOT, 'screenshots');
+// cada corrida guarda sus capturas en una carpeta propia: nunca pisa las anteriores
+// (las de screenshots/ raíz, que usa el README, se actualizan solo a pedido)
+const OUT = process.env.SMOKE_OUT ? path.resolve(process.env.SMOKE_OUT) : path.join(ROOT, 'screenshots', sello());
 mkdirSync(OUT, { recursive: true });
+
+// perfil del navegador en una carpeta propia y nueva: puppeteer borra el perfil
+// temporal que crea por su cuenta, pero nunca uno indicado con userDataDir
+const PERFIL = path.join(ROOT, '.smoke-perfiles', path.basename(OUT));
+mkdirSync(PERFIL, { recursive: true });
 
 const browser = await puppeteer.launch({
   executablePath: CHROME,
+  userDataDir: PERFIL,
   headless: true,
   args: ['--no-sandbox', '--hide-scrollbars', '--disable-gpu'],
   defaultViewport: { width: 1440, height: 900 },
@@ -116,6 +125,41 @@ const info = await page.evaluate(() => {
   };
 });
 
+// --- datos (Fase 1): fecha de actualización, detalle por pozo, precios ---
+const datos = await page.evaluate(async () => {
+  const d = await import(new URL('app/js/data.js', document.baseURI).href);
+  const meta = await d.cargarMeta();
+  const fecha = document.getElementById('datos-fecha');
+  const conFrac = await d.cargarDetalle(159910, meta.detalle?.pozosPorArchivo);
+  // un pozo cualquiera del mapa sin fractura publicada
+  const sinFracId = window.wellscope.estado.pozos.find((f) => f.properties.cua === 'GOLFO SAN JORGE')?.properties.id;
+  const sinFrac = await d.cargarDetalle(sinFracId, meta.detalle?.pozosPorArchivo);
+  const precios = await d.cargarPrecios();
+  const recursos = performance.getEntriesByType('resource').map((r) => r.name);
+  return {
+    fechaTexto: fecha && !fecha.hidden ? fecha.textContent : null,
+    corte: meta.datosActualizadosA,
+    archivosPublicables: meta.archivos?.length || 0,
+    detalleConFractura: conFrac && {
+      etapas: conFrac.fractura?.etapas ?? null,
+      aguaM3: conFrac.fractura?.agua_m3 ?? null,
+      mesesHistoria: conFrac.prod?.pet?.length || 0,
+      formprod: conFrac.capIV?.formprod || null,
+    },
+    detalleSinFractura: sinFrac && { id: sinFracId, fractura: sinFrac.fractura },
+    preciosGas: precios.gas?.disponible ? `${Object.keys(precios.gas.serie).length} cuencas, ${precios.gas.desde}→${precios.gas.hasta}` : null,
+    precioPetroleo: precios.petroleo?.disponible ? 'disponible' : precios.petroleo?.motivo,
+    bajoWellsGeojson: recursos.some((u) => u.includes('wells.geojson')),
+  };
+});
+chequear(/^Datos actualizados a: [a-z]+ \d{4}$/.test(datos.fechaTexto || ''), `datos: fecha de actualización visible (${datos.fechaTexto})`);
+chequear(datos.archivosPublicables > 0, 'datos: meta.json lista los archivos publicables');
+chequear(datos.detalleConFractura?.etapas > 0 && datos.detalleConFractura?.aguaM3 > 0, 'datos: detalle con fractura (Adjunto IV) para un pozo con datos');
+chequear(datos.detalleConFractura?.mesesHistoria > 12, 'datos: el detalle trae la historia mensual completa');
+chequear(datos.detalleSinFractura && datos.detalleSinFractura.fractura === null, 'datos: pozo sin fractura publicada → null (no cero)');
+chequear(!!datos.preciosGas, 'datos: serie de precios de gas disponible');
+chequear(!datos.bajoWellsGeojson, 'datos: la app ya no descarga wells.geojson');
+
 const captura = path.join(OUT, 'mapa.png');
 await page.screenshot({ path: captura });
 
@@ -145,30 +189,105 @@ await page.evaluate(() => {
 });
 await new Promise((r) => setTimeout(r, 800));
 
-await page.evaluate(() => {
+// --- ficha con pestañas (Fase 2): pozo con producción y fractura publicada ---
+const POZO_FICHA = '159910'; // APS.Nq.ADC.xp-1033 (Los Molles, con Adjunto IV)
+await page.evaluate((id) => {
   const ws = window.wellscope;
-  const p = ws.estado.pozos.find((f) => String(f.properties.id) === '9393') || ws.estado.pozos[0];
-  ws.ficha.mostrar(p.properties, ws.meta.productionYears);
+  const p = ws.estado.pozos.find((f) => String(f.properties.id) === id) || ws.estado.pozos[0];
+  ws.ficha.mostrar(p.properties);
   ws.mapa.marcarSeleccion(p.geometry.coordinates);
-});
-await page.waitForFunction(() => document.querySelectorAll('#produccion svg rect').length > 0, {
-  timeout: 30000,
-});
-await new Promise((r) => setTimeout(r, 800));
+  ws.mapa.centrarEn(p.geometry.coordinates, 10);
+}, POZO_FICHA);
+const esperarPestana = (tab) =>
+  page.waitForFunction(
+    (t) => {
+      const c = document.getElementById('ficha-pestana');
+      return c && c.dataset.tab === t && !c.querySelector('.cargando-mini');
+    },
+    { timeout: 30000 },
+    tab
+  );
+await esperarPestana('general');
+await esperar(1200);
 const ficha = await page.evaluate(() => {
   const el = document.getElementById('ficha');
   const r = el.getBoundingClientRect();
+  const m = window.wellscope.mapa.map;
   return {
     sigla: document.querySelector('.ficha__sigla')?.textContent,
-    campos: document.querySelectorAll('.ficha .datos dt').length,
-    barras: document.querySelectorAll('#produccion svg rect').length,
+    pestanas: [...document.querySelectorAll('.ficha-tabs [data-tab]')].map((b) => b.textContent),
+    campos: [...document.querySelectorAll('#ficha-pestana .datos dt')].map((d) => d.textContent),
     oculta: el.hidden,
     rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)],
-    display: getComputedStyle(el).display,
+    resaltado: { yacimiento: JSON.stringify(m.getFilter('yac-sel-line')), concesion: JSON.stringify(m.getFilter('conc-sel-line')) },
   };
 });
+chequear(!ficha.oculta && ficha.pestanas.length === 5, `ficha: 5 pestañas (${ficha.pestanas.join(', ')})`);
+for (const c of ['Sigla', 'Empresa operadora', 'Área / concesión', 'Yacimiento', 'Cuenca', 'Provincia', 'Tipo de pozo', 'Estado', 'Fecha de inicio']) {
+  chequear(ficha.campos.includes(c), `ficha general: campo "${c}"`);
+}
+chequear(ficha.resaltado.yacimiento.includes('"CAO"'), `mapa: resalta el yacimiento del pozo (${ficha.resaltado.yacimiento})`);
+chequear(ficha.resaltado.concesion.includes('"CAO"'), `mapa: resalta la concesión del pozo (${ficha.resaltado.concesion})`);
 const capturaFicha = path.join(OUT, 'ficha.png');
 await page.screenshot({ path: capturaFicha });
+
+const pestanas = {};
+for (const tab of ['produccion', 'geologia', 'agua', 'economia']) {
+  await page.evaluate((t) => window.wellscope.ficha.elegir(t), tab);
+  await esperarPestana(tab);
+  await esperar(550); // deja terminar las animaciones (≤ 400 ms) antes de capturar
+  pestanas[tab] = await page.evaluate(() => {
+    const c = document.getElementById('ficha-pestana');
+    return {
+      texto: c.innerText,
+      lineas: c.querySelectorAll('svg path').length,
+      barras: c.querySelectorAll('svg rect').length,
+      leyenda: [...c.querySelectorAll('.chart__leyenda span')].map((s) => s.textContent),
+      tagRef: c.querySelector('.tag-ref')?.textContent || null,
+      aviso: c.querySelector('.aviso-est')?.textContent || null,
+    };
+  });
+  await page.screenshot({ path: path.join(OUT, `ficha-${tab}.png`) });
+}
+const pr = pestanas.produccion;
+chequear(pr.lineas >= 1, 'ficha producción: gráfico mensual');
+chequear(/Pico mensual/.test(pr.texto) && /Acumulada/.test(pr.texto), 'ficha producción: acumulada y pico');
+chequear(/Declinaci/.test(pr.texto), 'ficha producción: sección de declinación (Arps)');
+chequear(pr.leyenda.some((l) => /Promedio yacimiento/.test(l)), 'ficha producción: comparación con el promedio del yacimiento');
+chequear(pr.leyenda.some((l) => /Promedio formación/.test(l)), 'ficha producción: comparación con el promedio de la formación');
+const ge = pestanas.geologia;
+chequear(ge.tagRef === 'Referencial por formación', 'ficha geología: descripción marcada como referencial');
+chequear(/Formación productiva/.test(ge.texto) && /Tipo de recurso/.test(ge.texto), 'ficha geología: formación y tipo de recurso');
+const ag = pestanas.agua;
+chequear(/Etapas de fractura/.test(ag.texto) && /Agua de fractura/.test(ag.texto) && /Arena/.test(ag.texto), 'ficha agua: datos de fractura (Adjunto IV)');
+chequear(/Agua producida/.test(ag.texto), 'ficha agua: agua producida mes a mes');
+const ec = pestanas.economia;
+chequear(/no incluye costos, regalías ni impuestos/.test(ec.aviso || ''), 'ficha economía: aviso de estimación');
+chequear(/Fuente del precio/.test(ec.texto), 'ficha economía: fuente del precio');
+chequear(!/ganancia/i.test(ec.texto), 'ficha economía: no habla de "ganancia"');
+chequear(ec.barras > 0 || /sin precio/i.test(ec.texto), 'ficha economía: ingreso mensual estimado (o aviso sin precio)');
+
+// pozo sin fractura publicada: "Sin datos publicados", nunca un cero
+await page.evaluate(() => {
+  const ws = window.wellscope;
+  const p = ws.estado.pozos.find((f) => String(f.properties.id) === '212');
+  ws.ficha.mostrar(p.properties);
+});
+await esperarPestana('economia'); // conserva la pestaña elegida
+await page.evaluate(() => window.wellscope.ficha.elegir('agua'));
+await esperarPestana('agua');
+const sinFractura = await page.evaluate(() => document.getElementById('ficha-pestana').innerText);
+chequear(/Sin datos publicados de fractura/.test(sinFractura), 'ficha agua: pozo sin Adjunto IV → "Sin datos publicados"');
+await page.evaluate(() => window.wellscope.ficha.elegir('general'));
+await esperarPestana('general');
+
+// vuelve al pozo de la ficha principal para el resto de las pruebas
+await page.evaluate((id) => {
+  const ws = window.wellscope;
+  const p = ws.estado.pozos.find((f) => String(f.properties.id) === id);
+  ws.ficha.mostrar(p.properties);
+}, POZO_FICHA);
+await esperarPestana('general');
 
 // --- leyenda plegable ---
 const leyenda = await page.evaluate(() => {
@@ -179,21 +298,9 @@ const leyenda = await page.evaluate(() => {
   cab.click();
   return { plegada, reabierta: l.dataset.plegada !== 'si' };
 });
-
-// --- producción histórica: cambiar de año ---
-await page.select('#prod-anio', '2022');
-await page.waitForFunction(
-  () => {
-    const t = document.querySelector('.chart__anio, #produccion .vacio');
-    return !!t && t.textContent.includes('2022');
-  },
-  { timeout: 30000 }
+const resumenPestanas = Object.fromEntries(
+  Object.entries(pestanas).map(([k, v]) => [k, { lineas: v.lineas, barras: v.barras, leyenda: v.leyenda, tagRef: v.tagRef, aviso: v.aviso }])
 );
-const anio2022 = await page.evaluate(() => ({
-  anio: document.getElementById('prod-anio')?.value,
-  etiqueta: (document.querySelector('.chart__anio, #produccion .vacio') || {}).textContent?.trim(),
-  barras: document.querySelectorAll('#produccion svg rect').length,
-}));
 
 /* ================================================================== */
 /* panel lateral "Análisis"                                            */
@@ -474,14 +581,53 @@ const zoom = await page.evaluate(() => {
 const capturaZoom = path.join(OUT, 'zoom.png');
 await page.screenshot({ path: capturaZoom });
 
+// --- modo oscuro (Fase 3): cambia el mapa base y conserva las capas propias ---
+await page.evaluate(() => document.getElementById('btn-tema').click());
+await page.waitForFunction(
+  () => {
+    const m = window.wellscope.mapa;
+    return document.documentElement.dataset.tema === 'oscuro' && m.tema() === 'oscuro' && m.map.isStyleLoaded() && !!m.map.getLayer('pozos');
+  },
+  { timeout: 30000 }
+);
+await esperar(2500);
+const oscuro = await page.evaluate(() => {
+  const m = window.wellscope.mapa.map;
+  const capas = ['yac-fill', 'yac-line', 'conc-sel-line', 'yac-sel-fill', 'clusters', 'pozos', 'seleccion-ring'];
+  return {
+    tema: document.documentElement.dataset.tema,
+    fondo: getComputedStyle(document.body).backgroundColor,
+    capas: capas.filter((c) => m.getLayer(c)).length,
+    total: capas.length,
+    pozosVisibles: m.queryRenderedFeatures({ layers: ['pozos', 'clusters'] }).length,
+    colorCluster: m.getPaintProperty('clusters', 'circle-color'),
+    resaltado: JSON.stringify(m.getFilter('yac-sel-line')),
+    guardado: localStorage.getItem('wellscope-tema'),
+  };
+});
+await page.screenshot({ path: path.join(OUT, 'oscuro.png') });
+chequear(oscuro.tema === 'oscuro' && oscuro.guardado === 'oscuro', 'tema: el botón activa y recuerda el modo oscuro');
+chequear(oscuro.capas === oscuro.total, `tema: el cambio de mapa base conserva las capas propias (${oscuro.capas}/${oscuro.total})`);
+chequear(oscuro.pozosVisibles > 0, 'tema: los pozos siguen dibujados en modo oscuro');
+chequear(oscuro.colorCluster === '#e3e8ea', `tema: capas recoloreadas (${oscuro.colorCluster})`);
+await page.evaluate(() => document.getElementById('btn-tema').click());
+await page.waitForFunction(
+  () => window.wellscope.mapa.tema() === 'claro' && window.wellscope.mapa.map.isStyleLoaded() && !!window.wellscope.mapa.map.getLayer('pozos'),
+  { timeout: 30000 }
+);
+await esperar(1500);
+
 // --- responsive: vista móvil ---
 await page.setViewport({ width: 390, height: 780 });
 await esperar(1800);
 await page.screenshot({ path: path.join(OUT, 'movil.png') });
 const movil = await page.evaluate(() => ({
+  fechaCorta: getComputedStyle(document.getElementById('datos-fecha'), '::after').content,
   viewport: `${window.innerWidth}x${window.innerHeight}`,
   fichaAncho: Math.round(document.getElementById('ficha').getBoundingClientRect().width),
 }));
+
+chequear(/^"Datos a [a-z]{3} \d{4}"$/.test(movil.fechaCorta), `móvil: fecha abreviada visible (${movil.fechaCorta})`);
 
 // --- el panel en móvil es hoja inferior ---
 await page.evaluate(() => window.wellscope.panel.abrir());
@@ -510,11 +656,12 @@ console.log(
     {
       'ms en cargar': Date.now() - t0,
       ...info,
+      datos,
       panelFiltros: panel,
       pozosNeuquen: trasFiltro,
       ficha,
       leyenda,
-      anio2022,
+      pestanas: resumenPestanas,
       panelAnalisis: panelAlcance,
       produccion: { hist: prodHist, mensual: prodMes, inyAguaDisponible: varCambiada },
       proyeccion: proyProvincia,
@@ -524,17 +671,20 @@ console.log(
       cierre,
       escapeCierra,
       zoom,
+      oscuro,
       movil,
       movilPanel,
       capturas: [
         captura,
         path.join(OUT, 'panel-filtros.png'),
         capturaFicha,
+        ...['produccion', 'geologia', 'agua', 'economia'].map((t) => path.join(OUT, `ficha-${t}.png`)),
         path.join(OUT, 'panel-analisis.png'),
         path.join(OUT, 'panel-glosario.png'),
         path.join(OUT, 'panel-comparar.png'),
         path.join(OUT, 'panel-pozo.png'),
         capturaZoom,
+        path.join(OUT, 'oscuro.png'),
         path.join(OUT, 'movil.png'),
         path.join(OUT, 'movil-panel.png'),
       ],

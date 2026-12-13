@@ -6,27 +6,27 @@
  * temporal fijo (usa `meta.productionYears`).
  */
 import { cargarProduccion } from './data.js';
-import { colorPorTipo } from './colors.js';
+import { colorPorTipo, SERIE } from './colors.js';
 
 /* ---------------------------------------------------------------- */
 /* variables disponibles                                             */
 /* ---------------------------------------------------------------- */
 export const VARIABLES = [
-  { id: 'pet', nombre: 'Petróleo', color: '#e8a13a' },
-  { id: 'gas', nombre: 'Gas', color: '#3b82f6' },
-  { id: 'agua', nombre: 'Agua', color: '#10b5ab' },
-  { id: 'iny_agua', nombre: 'Inyección de agua', color: '#8b7cf6' },
-  { id: 'iny_gas', nombre: 'Inyección de gas', color: '#d946ef' },
-  { id: 'iny_co2', nombre: 'Inyección de CO₂', color: '#ec4899' },
-  { id: 'iny_otro', nombre: 'Inyección (otro)', color: '#64748b' },
+  { id: 'pet', nombre: 'Petróleo', color: SERIE.pet },
+  { id: 'gas', nombre: 'Gas', color: SERIE.gas },
+  { id: 'agua', nombre: 'Agua', color: SERIE.agua },
+  { id: 'iny_agua', nombre: 'Inyección de agua', color: SERIE.iny_agua },
+  { id: 'iny_gas', nombre: 'Inyección de gas', color: SERIE.iny_gas },
+  { id: 'iny_co2', nombre: 'Inyección de CO₂', color: SERIE.iny_co2 },
+  { id: 'iny_otro', nombre: 'Inyección (otro)', color: SERIE.iny_otro },
 ];
 
 export function variable(id) {
-  return VARIABLES.find((v) => v.id === id) || { id, nombre: id, color: '#94a3b8' };
+  return VARIABLES.find((v) => v.id === id) || { id, nombre: id, color: SERIE.iny_otro };
 }
 
 /** Colores para series de comparación. */
-export const PALETA_CMP = ['#e8a13a', '#3b82f6', '#10b5ab', '#8b7cf6', '#d946ef', '#64748b'];
+export const PALETA_CMP = ['#1f2a30', '#c8372d', '#1e7f4f', '#2f6fb0', '#c59b2e', '#8e5bb5'];
 
 /** Unidades de las variables (todas volumétricas, en el dato fuente). */
 export const UNIDAD = 'm³';

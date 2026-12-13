@@ -3,17 +3,49 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- rutas relativas: este archivo se sirve desde la raíz del sitio
+       (localhost:8080/ o hersimonelligit.github.io/wellscoper/) -->
   <title>WellScope · Pozos de hidrocarburos de Argentina</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c1420'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%2310b5ab'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/app/vendor/maplibre-gl.css" />
-  <link rel="stylesheet" href="/app/styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f2f4f3'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%231f2a30' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%231f2a30'/%3E%3C/svg%3E" />
+  <script>
+    // tema antes de pintar: el elegido por el usuario o, si no hay, el del sistema
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem('wellscope-tema'); } catch (e) {}
+      if (t !== 'oscuro' && t !== 'claro') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro';
+      document.documentElement.dataset.tema = t;
+    })();
+  </script>
+  <link rel="stylesheet" href="app/vendor/maplibre-gl.css" />
+  <link rel="stylesheet" href="app/styles.css" />
 </head>
 <body>
+  <script>
+    // Abierto con doble clic (file://) el navegador bloquea los módulos ES y el
+    // fetch de los datos: en vez de una página rota se muestra este aviso.
+    if (location.protocol === 'file:') {
+      document.addEventListener('DOMContentLoaded', function () {
+        document.documentElement.innerHTML =
+          '<head><meta charset="utf-8"><title>WellScope</title></head>' +
+          '<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#f2f4f3;color:#1f2a30;font:16px/1.55 system-ui,-apple-system,sans-serif">' +
+          '<main style="max-width:34rem;padding:2rem">' +
+          '<h1 style="font-size:1.35rem;line-height:1.3;margin:0 0 1rem">WellScope necesita un servidor web</h1>' +
+          '<p style="margin:.5rem 0">Este archivo no puede abrirse con doble clic: por seguridad, el navegador (<code>file://</code>) bloquea los módulos de JavaScript y la carga de datos, así que no hay mapa.</p>' +
+          '<p style="margin:1rem 0 .5rem"><b>Para verla:</b></p>' +
+          '<ol style="padding-left:1.2rem;margin:.5rem 0">' +
+          '<li style="margin:.4rem 0"><b>En tu equipo:</b> ejecutá <code>npm run serve</code> y abrí <code>http://localhost:8080</code></li>' +
+          '<li style="margin:.4rem 0"><b>En internet:</b> ejecutá <code>npm run export</code> y arrastrá la carpeta o el zip a <a href="https://app.netlify.com/drop" style="color:#2f6fb0">app.netlify.com/drop</a>; después abrí la URL <code>*.netlify.app</code> que te dé Netlify</li>' +
+          '</ol>' +
+          '</main></body>';
+      });
+    }
+  </script>
   <header class="topbar">
     <div class="marca">
       <span class="marca__logo" aria-hidden="true"></span>
       <span class="marca__nombre">WellScope</span>
       <span class="marca__sub">Pozos de hidrocarburos · Argentina</span>
+      <span id="datos-fecha" class="marca__fecha" hidden></span>
     </div>
 
     <div class="buscador">
@@ -71,6 +103,16 @@
       <span>Análisis</span>
     </button>
 
+    <button id="btn-tema" class="btn-icono" type="button" aria-pressed="false" aria-label="Cambiar a modo oscuro" title="Cambiar a modo oscuro">
+      <svg class="ico-luna" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+      </svg>
+      <svg class="ico-sol" viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.5" />
+        <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+      </svg>
+    </button>
+
     <div class="conteo"><b id="visibles">—</b> pozos</div>
   </header>
 
@@ -108,6 +150,6 @@
     <p>Cargando pozos…</p>
   </div>
 
-  <script type="module" src="/app/js/main.js"></script>
+  <script type="module" src="app/js/main.js"></script>
 </body>
 </html>

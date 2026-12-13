@@ -1,30 +1,66 @@
 /** main.js — punto de entrada: carga datos, arma mapa, filtros, ficha y panel de análisis. */
 
-import { cargarMeta, cargarPozos, cargarYacimientos } from './data.js';
+import { cargarMeta, cargarPozos, cargarYacimientos, cargarConcesiones } from './data.js';
 import { crearMapa } from './map.js';
 import { crearUI } from './ui.js';
 import { crearFicha } from './ficha.js';
 import { crearPanel } from './panel.js';
 import { tiposEnOrden } from './colors.js';
+import { crearTema, temaActual } from './tema.js';
 
 const estado = { pozos: [], filtrados: [], filtros: null, seleccion: null };
 
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** "Datos actualizados a: agosto 2026" (último mes completo del extracto). */
+function mostrarFechaDatos(meta) {
+  const el = document.getElementById('datos-fecha');
+  const corte = meta.datosActualizadosA || meta.corteMensual;
+  if (!el || !corte) return;
+  const [a, m] = corte.split('-');
+  el.textContent = `Datos actualizados a: ${MESES[Number(m) - 1]} ${a}`;
+  el.dataset.corto = `Datos a ${MESES_CORTOS[Number(m) - 1]} ${a}`; // pantallas angostas
+  el.title = 'Último mes con producción declarada completa (meses posteriores con reportes parciales se excluyen)';
+  el.hidden = false;
+}
+
 async function iniciar() {
   const meta = await cargarMeta();
+  mostrarFechaDatos(meta);
   const [pozos, yacimientos] = await Promise.all([cargarPozos(), cargarYacimientos()]);
   estado.pozos = pozos;
   estado.filtrados = pozos;
 
   const tipos = tiposEnOrden(pozos);
-  const ficha = crearFicha();
+  // la ficha avisa cuándo tiene el detalle del pozo, para resaltar su
+  // yacimiento y su concesión en el mapa (el mapa se crea más abajo)
+  let mapaRef = null;
+  const codigo = (s) => (/\(([^()]+)\)\s*$/.exec(s || '') || [])[1] || null; // "EL TRAPIAL (TRA)" → "TRA"
+  const ficha = crearFicha({
+    meta,
+    onDetalle: (p, det) =>
+      mapaRef?.resaltar({
+        yacimiento: det?.capIV?.idareayacimiento || codigo(p.yac),
+        concesion: det?.capIV?.idareapermisoconcesion || codigo(p.area),
+      }),
+    onCerrar: () => mapaRef?.resaltar(null),
+  });
 
   const mapa = await crearMapa({
     pozos,
     yacimientos,
     tipos,
+    tema: temaActual(),
     onSeleccion: (props, coord) => seleccionar(props, coord, false),
     onYacimiento: (nombre) => elegirYacimiento(nombre),
   });
+
+  mapaRef = mapa;
+  crearTema({ boton: document.getElementById('btn-tema'), onCambio: (t) => mapa.setTema(t) });
+  cargarConcesiones()
+    .then((fc) => mapa.setConcesiones(fc))
+    .catch((err) => console.warn('[concesiones]', err.message));
 
   // ui primero: su Escape cierra los filtros antes que el panel
   const ui = crearUI({
@@ -40,7 +76,7 @@ async function iniciar() {
     pozos,
     yacimientos,
     onCerrar: () => {
-      if (estado.seleccion) ficha.mostrar(estado.seleccion.props, meta.productionYears);
+      if (estado.seleccion) ficha.mostrar(estado.seleccion.props);
     },
   });
 
@@ -74,7 +110,7 @@ async function iniciar() {
       ficha.ocultar();
       panel.setPozo(props);
     } else {
-      ficha.mostrar(props, meta.productionYears);
+      ficha.mostrar(props);
     }
     ui.ocultarResultados();
   }
@@ -125,7 +161,7 @@ async function iniciar() {
   setTimeout(ocultarCarga, 8000); // red de lenta o pestaña en background
 
   // acceso de depuración desde la consola del navegador
-  window.wellscope = { estado, mapa, ficha, panel, meta };
+  window.wellscope = { estado, mapa, ficha, panel, meta, temaActual };
 }
 
 function ocultarCarga() {

@@ -1,19 +1,33 @@
-/** colors.js — paleta por tipo de pozo (categorías del dato fuente).
- *  Tono alineado con la paleta general: ámbar (petróleo), azul (gas),
- *  turquesa (inyección) y neutros azul noche para el resto. */
+/** colors.js — colores de los datos (tipos de pozo y series de producción).
+ *  Dirección visual "Carta técnica": sigue la convención de los mapas
+ *  petroleros, petróleo en verde y gas en rojo; el agua en azules.
+ *  Los mismos tonos se usan en el mapa, la leyenda, la ficha y el panel. */
+
+/** Colores por fluido / variable de producción. */
+export const SERIE = {
+  pet: '#1e7f4f', // petróleo
+  gas: '#c8372d', // gas
+  agua: '#2f6fb0', // agua producida
+  iny_agua: '#6fa3d6', // agua inyectada
+  iny_gas: '#d9837a', // gas inyectado
+  iny_co2: '#8e5bb5',
+  iny_otro: '#7a8690',
+  yacimiento: '#6b7d3f', // promedio del yacimiento (oliva, como el polígono)
+  formacion: '#8e5bb5', // promedio de la formación
+};
 
 const PALETA = {
-  'Petrolífero': '#e8a13a',
-  'Gasífero': '#3b82f6',
-  'Inyección de Agua': '#10b5ab',
-  'Inyección de Gas': '#8b7cf6',
-  'Acuífero': '#f2d264',
-  'Sumidero': '#64748b',
-  'Otro tipo': '#93a0b4',
-  'Monitoreo de almacenamiento': '#d946ef',
-  'Bidireccional de almacenamiento': '#ec4899',
+  'Petrolífero': SERIE.pet,
+  'Gasífero': SERIE.gas,
+  'Inyección de Agua': SERIE.agua,
+  'Inyección de Gas': '#e39a91',
+  'Acuífero': '#7fb7e0',
+  'Sumidero': '#5f6b73',
+  'Otro tipo': '#a3adb3',
+  'Monitoreo de almacenamiento': '#c59b2e',
+  'Bidireccional de almacenamiento': '#a0662c',
 };
-const POR_DEFECTO = '#93a0b4'; // p. ej. "No informado"
+const POR_DEFECTO = '#a3adb3'; // p. ej. "No informado"
 
 export function colorPorTipo(tipo) {
   return PALETA[tipo] || POR_DEFECTO;

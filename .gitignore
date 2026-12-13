@@ -3,3 +3,10 @@ node_modules/
 .env
 .env.local
 dist/
+data/archivo/
+data/descargas/
+deploy/
+# extracciones de zips descargados (se regeneran desde data/descargas)
+data/raw/*-shp-*/
+# perfiles de navegador de las corridas del smoke (no se borran solos)
+.smoke-perfiles/

@@ -5,9 +5,12 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "process": "node scripts/process_data.mjs",
+    "process": "node --max-old-space-size=8192 scripts/process_data.mjs",
     "serve": "node server.js",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "export": "node scripts/export_netlify.mjs",
+    "build:pages": "node scripts/build_pages.mjs",
+    "update": "node scripts/update_data.mjs"
   },
   "keywords": [],
   "author": "",
