@@ -7,6 +7,8 @@ import { crearFicha } from './ficha.js';
 import { crearPanel } from './panel.js';
 import { tiposEnOrden } from './colors.js';
 import { crearTema, temaActual } from './tema.js';
+import { crearModos } from './modos.js';
+import { hacerArrastrable } from './ventanas.js';
 
 const estado = { pozos: [], filtrados: [], filtros: null, seleccion: null };
 
@@ -69,6 +71,16 @@ async function iniciar() {
     onFiltro: aplicarFiltro,
     onSeleccion: (props, coord) => seleccionar(props, coord, true),
   });
+  // ventanas flotantes que se pueden mover (ficha y panel de análisis)
+  const ventanas = {
+    ficha: hacerArrastrable(document.getElementById('ficha'), document.getElementById('ficha-asa'), { clave: 'wellscope-ficha' }),
+    panel: hacerArrastrable(document.getElementById('panel-analisis'), document.querySelector('.apanel__cab'), {
+      clave: 'wellscope-panel',
+      onCambio: (suelto) => document.body.classList.toggle('apanel-suelto', suelto),
+    }),
+  };
+  // modos del mapa (usa la leyenda que arma ui)
+  const modos = crearModos({ mapa, yacimientos, meta });
 
   // panel lateral de análisis (contextual: pozo · yacimiento · filtros actuales)
   const panel = crearPanel({
@@ -161,7 +173,7 @@ async function iniciar() {
   setTimeout(ocultarCarga, 8000); // red de lenta o pestaña en background
 
   // acceso de depuración desde la consola del navegador
-  window.wellscope = { estado, mapa, ficha, panel, meta, temaActual };
+  window.wellscope = { estado, mapa, ficha, panel, meta, temaActual, modos, ventanas };
 }
 
 function ocultarCarga() {

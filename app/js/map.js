@@ -3,6 +3,7 @@
 import { Map, NavigationControl, AttributionControl, ScaleControl } from '../vendor/maplibre-gl.mjs';
 import { expresionColor } from './colors.js';
 import { movimientoReducido } from './tema.js';
+import { imagenInsignia } from './operadoras.js';
 
 const FUENTES = {
   /** Estilos vectoriales de OpenFreeMap (sin API key): Positron claro y Dark. */
@@ -28,12 +29,12 @@ const estiloRaster = () => ({
     },
   },
   layers: [
-    { id: 'fondo', type: 'background', paint: { 'background-color': '#eef1f0' } },
+    { id: 'fondo', type: 'background', paint: { 'background-color': '#dcd2bc' } },
     {
       id: 'base',
       type: 'raster',
       source: 'base',
-      paint: { 'raster-opacity': 0.92, 'raster-saturation': -0.42, 'raster-contrast': -0.05 },
+      paint: { 'raster-opacity': 0.8, 'raster-saturation': -0.6, 'raster-contrast': -0.05, 'raster-hue-rotate': 0 },
     },
   ],
 });
@@ -58,14 +59,42 @@ async function cargarEstilo(tema = 'claro') {
   }
 }
 
+/**
+ * Paleta "papel kraft" para el mapa base claro (Positron recoloreado):
+ * tierra color papel madera, agua gris verdoso, rutas en papel claro con
+ * borde sepia y textos en tinta marrón. Se aplica por id de capa.
+ */
+const KRAFT = [
+  [/^background$/, 'background-color', '#dcd2bc'],
+  [/^water$/, 'fill-color', '#b9c4c0'],
+  [/^waterway$/, 'line-color', '#a9b7b3'],
+  [/^park$|^landcover_wood$/, 'fill-color', '#d2c9ac'],
+  [/^landcover_(ice_shelf|glacier)$/, 'fill-color', '#e7e1d2'],
+  [/^landuse_residential$/, 'fill-color', '#d6cbb2'],
+  [/^building$/, 'fill-color', '#cbbfa3'],
+  [/^aeroway-area$|^road_area_pier$/, 'fill-color', '#d6ccb4'],
+  [/casing$/, 'line-color', '#b4a382'],
+  [/^highway_(major|motorway)_(inner|subtle)$|^highway_motorway_bridge_inner$|^tunnel_motorway_inner$/, 'line-color', '#efe6d2'],
+  [/^highway_(minor|path)$|^road_pier$|^aeroway-(taxiway|runway)$/, 'line-color', '#e6dcc6'],
+  [/^railway/, 'line-color', '#a8987a'],
+  [/^water_name|^waterway_line_label/, 'text-color', '#4f6662'],
+  [/^(label_|airport|highway-name)/, 'text-color', '#4a3f2e'],
+];
+
 /** Reduce el grosor y la intensidad de los límites; normaliza atribuciones. */
 function suavizarEstilo(estilo, tema = 'claro') {
   for (const l of estilo.layers || []) {
     const p = (l.paint = l.paint || {});
     const esLimite = l.id.startsWith('boundary');
 
-    // fondo tipo calco en modo claro; en oscuro, pizarra (el estilo Dark es casi negro)
-    if (l.type === 'background') p['background-color'] = tema === 'oscuro' ? '#182127' : '#eef1f0';
+    // modo claro: papel kraft; oscuro: pizarra (el estilo Dark es casi negro)
+    if (tema === 'claro') {
+      for (const [re, prop, color] of KRAFT) if (re.test(l.id) && prop.split('-')[0] === (l.type === 'symbol' ? 'text' : l.type)) p[prop] = color;
+      if (l.type === 'symbol' && 'text-color' in p) {
+        p['text-halo-color'] = 'rgba(226,216,192,0.9)';
+        p['text-halo-width'] = 1.2;
+      }
+    } else if (l.type === 'background') p['background-color'] = '#182127';
     if (tema === 'oscuro' && l.type === 'fill' && /^water/.test(l.id)) p['fill-color'] = '#10171c';
 
     if (l.type === 'line') {
@@ -73,7 +102,7 @@ function suavizarEstilo(estilo, tema = 'claro') {
       if (esLimite) {
         // límites administrativos: grises y transparentes, sin competir con los datos
         p['line-opacity'] = 0.35;
-        p['line-color'] = tema === 'oscuro' ? '#7d8990' : '#8a959b';
+        p['line-color'] = tema === 'oscuro' ? '#7d8990' : '#7a6a4f';
       } else if (typeof p['line-opacity'] === 'number') {
         p['line-opacity'] = Math.min(p['line-opacity'], 0.72);
       }
@@ -127,10 +156,16 @@ const PINTURA = {
     'conc-sel-line': { 'line-color': '#b0368a', 'line-opacity': 0.95 },
     'yac-sel-fill': { 'fill-color': '#7c8f4e', 'fill-opacity': 0.34 },
     'yac-sel-line': { 'line-color': '#4f5f2b' },
-    clusters: { 'circle-color': '#1f2a30', 'circle-stroke-color': '#ffffff' },
-    'clusters-count': { 'text-color': '#ffffff' },
-    pozos: { 'circle-stroke-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#1f2a30', 'rgba(255,255,255,0.95)'] },
-    'seleccion-ring': { 'circle-color': 'rgba(31,42,48,0.08)', 'circle-stroke-color': '#1f2a30' },
+    clusters: { 'circle-color': '#2a2721', 'circle-stroke-color': '#f4ecdc' },
+    'clusters-count': { 'text-color': '#f4ecdc' },
+    pozos: { 'circle-stroke-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#2a2721', 'rgba(250,245,233,0.95)'] },
+    'seleccion-ring': { 'circle-color': 'rgba(42,39,33,0.10)', 'circle-stroke-color': '#2a2721' },
+    // densidad: de arena a marrón petróleo (los polígonos se apilan: el centro se oscurece)
+    'dens-fill': { 'fill-color': ['interpolate', ['linear'], ['get', 'nivel'], 0, '#f1dc9a', 3, '#dc9a45', 6, '#9c4318', 8, '#3f1206'], 'fill-opacity': 0.32 },
+    'dens-line': { 'line-color': '#5e3314', 'line-opacity': 0.6 },
+    'dens-etq': { 'text-color': '#4a2a10', 'text-halo-color': 'rgba(232,222,200,0.95)' },
+    'op-fill': { 'fill-opacity': 0.34 },
+    'op-line': { 'line-opacity': 0.85 },
   },
   oscuro: {
     'yac-fill': { 'fill-color': '#a9bf74', 'fill-opacity': 0.1 },
@@ -143,13 +178,26 @@ const PINTURA = {
     'clusters-count': { 'text-color': '#151c21' },
     pozos: { 'circle-stroke-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#ffffff', 'rgba(21,28,33,0.9)'] },
     'seleccion-ring': { 'circle-color': 'rgba(227,232,234,0.10)', 'circle-stroke-color': '#ffffff' },
+    'dens-fill': { 'fill-color': ['interpolate', ['linear'], ['get', 'nivel'], 0, '#4d3d1c', 3, '#a86a26', 6, '#eb9d3c', 8, '#fff0b8'], 'fill-opacity': 0.3 },
+    'dens-line': { 'line-color': '#f3c77a', 'line-opacity': 0.55 },
+    'dens-etq': { 'text-color': '#f6deb0', 'text-halo-color': 'rgba(21,28,33,0.9)' },
+    'op-fill': { 'fill-opacity': 0.3 },
+    'op-line': { 'line-opacity': 0.85 },
   },
 };
 const OPACIDAD = (l) => (l.endsWith('fill') ? 'fill-opacity' : l.endsWith('line') ? 'line-opacity' : null);
 
 /** Fuentes y capas que agrega WellScope sobre el mapa base (se conservan al cambiar de tema). */
-const FUENTES_PROPIAS = ['yacimientos', 'concesiones', 'pozos', 'seleccion'];
-const CAPAS_PROPIAS = ['yac-fill', 'yac-line', 'conc-sel-fill', 'conc-sel-line', 'yac-sel-fill', 'yac-sel-line', 'clusters', 'clusters-count', 'pozos', 'seleccion-ring'];
+const FUENTES_PROPIAS = ['yacimientos', 'concesiones', 'pozos', 'seleccion', 'densidad', 'operadoras-puntos'];
+const CAPAS_PROPIAS = ['yac-fill', 'yac-line', 'dens-fill', 'dens-line', 'dens-etq', 'op-fill', 'op-line', 'op-insignias', 'conc-sel-fill', 'conc-sel-line', 'yac-sel-fill', 'yac-sel-line', 'clusters', 'clusters-count', 'pozos', 'seleccion-ring'];
+
+/** Capas visibles en cada modo del mapa (el resto se oculta). */
+const MODOS = {
+  pozos: ['yac-fill', 'yac-line', 'clusters', 'clusters-count', 'pozos'],
+  densidad: ['yac-line', 'dens-fill', 'dens-line', 'dens-etq'],
+  operadoras: ['op-fill', 'op-line', 'op-insignias'],
+};
+const CAPAS_DE_MODO = [...new Set(Object.values(MODOS).flat())];
 
 /**
  * Crea el mapa con las capas de yacimientos y pozos.
@@ -158,6 +206,7 @@ const CAPAS_PROPIAS = ['yac-fill', 'yac-line', 'conc-sel-fill', 'conc-sel-line',
 export async function crearMapa({ pozos, yacimientos, tipos, tema = 'claro', onSeleccion, onYacimiento }) {
   const style = await cargarEstilo(tema);
   let temaMapa = tema;
+  let modoMapa = 'pozos';
   const dur = (ms) => (movimientoReducido() ? 0 : ms);
   const pintura = (id) => PINTURA[temaMapa][id] || {};
 
@@ -170,6 +219,11 @@ export async function crearMapa({ pozos, yacimientos, tipos, tema = 'claro', onS
     attributionControl: false,
   });
 
+  // textura de papel por encima del mapa base y por debajo de los controles
+  const papel = document.createElement('div');
+  papel.className = 'mapa__papel';
+  map.getCanvasContainer().after(papel);
+
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
   map.addControl(new ScaleControl({ maxWidth: 110, unit: 'metric' }), 'bottom-right');
   map.addControl(new AttributionControl({ compact: true }), 'bottom-right');
@@ -177,6 +231,13 @@ export async function crearMapa({ pozos, yacimientos, tipos, tema = 'claro', onS
   map.on('error', (e) => {
     // los tiles/glyphs externos degradan sin romper el mapa: solo avisamos
     console.warn('[mapa]', (e && e.error && e.error.message) || e);
+  });
+
+  // las insignias de operadoras se dibujan a pedido (y se rehacen tras cambiar de tema)
+  map.on('styleimagemissing', (e) => {
+    if (!e.id.startsWith('op-') || map.hasImage(e.id)) return;
+    const { imagen, pixelRatio } = imagenInsignia(e.id);
+    map.addImage(e.id, imagen, { pixelRatio });
   });
 
   map.on('load', () => {
@@ -197,6 +258,50 @@ export async function crearMapa({ pozos, yacimientos, tipos, tema = 'claro', onS
     requestAnimationFrame(() => {
       map.setPaintProperty('yac-fill', 'fill-opacity', pintura('yac-fill')['fill-opacity']);
       map.setPaintProperty('yac-line', 'line-opacity', pintura('yac-line')['line-opacity']);
+    });
+
+    /* --- modo Densidad: curvas de nivel de petróleo acumulado (ocultas al inicio) --- */
+    const oculto = { visibility: 'none' };
+    map.addSource('densidad', { type: 'geojson', data: geojsonVacio() });
+    map.addLayer({ id: 'dens-fill', type: 'fill', source: 'densidad', layout: { ...oculto }, paint: { ...pintura('dens-fill') } });
+    map.addLayer({
+      id: 'dens-line',
+      type: 'line',
+      source: 'densidad',
+      layout: { ...oculto, 'line-join': 'round' },
+      paint: { ...pintura('dens-line'), 'line-width': ['interpolate', ['linear'], ['get', 'nivel'], 0, 0.6, 8, 1.4] },
+    });
+    map.addLayer({
+      id: 'dens-etq',
+      type: 'symbol',
+      source: 'densidad',
+      layout: {
+        ...oculto,
+        'symbol-placement': 'line',
+        'symbol-spacing': 280,
+        'text-field': ['get', 'etiqueta'],
+        'text-size': 11,
+        'text-font': ['Noto Sans Regular'],
+        'text-max-angle': 30,
+      },
+      paint: { ...pintura('dens-etq'), 'text-halo-width': 1.4 },
+    });
+
+    /* --- modo Operadoras: yacimientos coloreados por operadora + insignias --- */
+    map.addLayer({ id: 'op-fill', type: 'fill', source: 'yacimientos', layout: { ...oculto }, paint: { ...pintura('op-fill'), 'fill-color': '#8a8070' } });
+    map.addLayer({ id: 'op-line', type: 'line', source: 'yacimientos', layout: { ...oculto }, paint: { ...pintura('op-line'), 'line-color': '#8a8070', 'line-width': 1 } });
+    map.addSource('operadoras-puntos', { type: 'geojson', data: geojsonVacio() });
+    map.addLayer({
+      id: 'op-insignias',
+      type: 'symbol',
+      source: 'operadoras-puntos',
+      layout: {
+        ...oculto,
+        'icon-image': ['get', 'icono'],
+        'icon-allow-overlap': false,
+        'symbol-sort-key': ['get', 'orden'],
+        'icon-padding': 3,
+      },
     });
 
     /* --- resaltado del pozo seleccionado: su yacimiento y su concesión --- */
@@ -261,7 +366,7 @@ export async function crearMapa({ pozos, yacimientos, tipos, tema = 'claro', onS
       filter: ['has', 'point_count'],
       layout: {
         'text-field': ['get', 'point_count_abbreviated'],
-        'text-size': 11,
+        'text-size': 12,
         'text-font': ['Noto Sans Regular'],
       },
       paint: { ...pintura('clusters-count') },
@@ -318,6 +423,15 @@ export async function crearMapa({ pozos, yacimientos, tipos, tema = 'claro', onS
         const f = e.features && e.features[0];
         if (f && f.properties.nombre) onYacimiento(f.properties.nombre);
       });
+      for (const capa of ['op-fill', 'op-insignias']) {
+        map.on('click', capa, (e) => {
+          const f = e.features && e.features[0];
+          const nombre = f && (f.properties.yacimiento || f.properties.nombre);
+          if (nombre) onYacimiento(nombre);
+        });
+        map.on('mouseenter', capa, () => (map.getCanvas().style.cursor = 'pointer'));
+        map.on('mouseleave', capa, () => (map.getCanvas().style.cursor = ''));
+      }
       map.on('mouseenter', 'yac-fill', () => (map.getCanvas().style.cursor = 'pointer'));
       map.on('mouseleave', 'yac-fill', () => (map.getCanvas().style.cursor = ''));
     }
@@ -422,6 +536,40 @@ export async function crearMapa({ pozos, yacimientos, tipos, tema = 'claro', onS
       });
     },
     tema: () => temaMapa,
+    /** Datos del modo Densidad (GeoJSON de curvas de nivel). */
+    setDensidad(fc) {
+      map.getSource('densidad')?.setData(fc);
+    },
+    /** Datos del modo Operadoras (de operadoras.js → prepararOperadoras). */
+    setOperadoras({ puntos, expresionColor }) {
+      map.getSource('operadoras-puntos')?.setData(puntos);
+      if (map.getLayer('op-fill')) {
+        map.setPaintProperty('op-fill', 'fill-color', expresionColor);
+        map.setPaintProperty('op-line', 'line-color', expresionColor);
+      }
+    },
+    /** Cambia el modo del mapa: 'pozos' | 'densidad' | 'operadoras'. */
+    setModo(modo) {
+      if (!MODOS[modo] || !map.getLayer('pozos')) return;
+      modoMapa = modo;
+      const visibles = new Set(MODOS[modo]);
+      for (const capa of CAPAS_DE_MODO) {
+        if (!map.getLayer(capa)) continue;
+        const ver = visibles.has(capa);
+        const antes = map.getLayoutProperty(capa, 'visibility') !== 'none';
+        map.setLayoutProperty(capa, 'visibility', ver ? 'visible' : 'none');
+        // aparición gradual de las capas que se encienden
+        const prop = OPACIDAD(capa);
+        if (ver && !antes && prop) {
+          const meta = pintura(capa)[prop] ?? 1;
+          map.setPaintProperty(capa, `${prop}-transition`, { duration: 0 });
+          map.setPaintProperty(capa, prop, 0);
+          map.setPaintProperty(capa, `${prop}-transition`, { duration: dur(400) });
+          requestAnimationFrame(() => map.getLayer(capa) && map.setPaintProperty(capa, prop, meta));
+        }
+      }
+    },
+    modo: () => modoMapa,
     /** Ajusta la vista para que se vean los pozos filtrados. */
     encuadrar(features, soloSiPocos = true) {
       if (!features.length) return;

@@ -131,6 +131,7 @@
     "pozos-mapa.json",
     "yacimientos.geojson",
     "concesiones.geojson",
+    "densidad-petroleo.geojson",
     "precios.json",
     "promedios-yacimiento.json",
     "promedios-formacion.json",
@@ -261,5 +262,29 @@
     "pozos/b165.json",
     "pozos/b166.json",
     "pozos/b167.json"
-  ]
+  ],
+  "densidad": {
+    "archivo": "densidad-petroleo.geojson",
+    "variable": "petróleo",
+    "unidad": "m³/km²",
+    "desde": "2020-01",
+    "hasta": "2026-10",
+    "pozos": 34057,
+    "totalM3": 262765380,
+    "maximo": 148376,
+    "niveles": [
+      10,
+      30,
+      100,
+      300,
+      1000,
+      3000,
+      10000,
+      30000,
+      100000
+    ],
+    "celdaKm": 2,
+    "sigmaKm": 5,
+    "metodo": "Acumulado por pozo repartido con kernel gaussiano y curvas de nivel en escala logarítmica"
+  }
 }

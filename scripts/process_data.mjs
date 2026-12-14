@@ -33,6 +33,7 @@ import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseShp, parseDbf } from 'shpjs';
+import { construirDensidad } from './lib/densidad.mjs';
 import { sello, respaldar } from './lib/seguro.mjs';
 import { ultimasDescargas } from './lib/fuentes.mjs';
 import { splitCsvLine } from './lib/csv.mjs';
@@ -854,6 +855,8 @@ async function main() {
   const detalle = buildDetalle(pozos, production, fractura);
   const precios = buildPrecios();
   const promedios = buildPromedios(production);
+  const densidad = construirDensidad(OUT, production.corteMensual);
+  log(`densidad de petróleo: ${densidad.niveles.length} curvas de nivel (${densidad.pozos.toLocaleString('es-AR')} pozos)`);
 
   // archivos que forman el sitio publicado (export y GitHub Pages copian SOLO estos)
   const archivos = [
@@ -862,6 +865,7 @@ async function main() {
     'yacimientos.geojson',
     ...(concesiones ? ['concesiones.geojson'] : []),
     'precios.json',
+    densidad.archivo,
     ...promedios,
     ...production.years.map((a) => `production-${a}.json`),
     ...detalle.archivos,
@@ -880,6 +884,7 @@ async function main() {
     detalle: { pozosPorArchivo: POZOS_POR_ARCHIVO, pozos: detalle.pozos, conFractura: detalle.conFractura, conHistoria: detalle.historias },
     fracturaDisponible: !!fractura,
     precios: { gas: precios.gas.disponible, petroleo: precios.petroleo.disponible },
+    densidad,
     fuentes: FUENTES_USADAS,
     maxMB: MAX_MB,
     archivos,

@@ -148,3 +148,13 @@ export function cargarConcesiones() {
   });
   return cacheConcesiones;
 }
+
+/** Curvas de nivel de densidad de petróleo (modo Densidad), cacheadas. */
+let cacheDensidad = null;
+export function cargarDensidad() {
+  cacheDensidad ||= fetch(`${PROC}/densidad-petroleo.geojson`).then((r) => {
+    if (!r.ok) throw new Error('No se pudo leer densidad-petroleo.geojson');
+    return r.json();
+  });
+  return cacheDensidad;
+}

@@ -581,6 +581,96 @@ const zoom = await page.evaluate(() => {
 const capturaZoom = path.join(OUT, 'zoom.png');
 await page.screenshot({ path: capturaZoom });
 
+// --- ventana movible: la ficha se arrastra desde su barra y vuelve con doble clic ---
+const arrastre = await (async () => {
+  const visible = await page.evaluate(() => !document.getElementById('ficha').hidden);
+  if (!visible) return { visible };
+  const asa = await page.$('#ficha-asa');
+  const b = await asa.boundingBox();
+  const antes = await page.evaluate(() => document.getElementById('ficha').getBoundingClientRect().toJSON());
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 - 420, b.y + b.height / 2 + 60, { steps: 8 });
+  await page.mouse.up();
+  await esperar(200);
+  const despues = await page.evaluate(() => document.getElementById('ficha').getBoundingClientRect().toJSON());
+  await page.screenshot({ path: path.join(OUT, 'ficha-movida.png') });
+  // fuera de pantalla: queda dentro de la ventana
+  await page.mouse.move(despues.x + despues.width / 2, despues.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(-500, 2000, { steps: 5 });
+  await page.mouse.up();
+  const dentro = await page.evaluate(() => {
+    const r = document.getElementById('ficha').getBoundingClientRect();
+    return r.left >= 0 && r.top >= 52 && r.bottom <= innerHeight && r.right <= innerWidth;
+  });
+  const asa2 = await (await page.$('#ficha-asa')).boundingBox();
+  await page.mouse.click(asa2.x + asa2.width / 2, asa2.y + asa2.height / 2, { count: 2 });
+  await esperar(200);
+  const vuelta = await page.evaluate(() => document.getElementById('ficha').getBoundingClientRect().toJSON());
+  return {
+    visible,
+    dx: Math.round(despues.x - antes.x),
+    dy: Math.round(despues.y - antes.y),
+    dentro,
+    volvio: Math.abs(vuelta.x - antes.x) < 2 && Math.abs(vuelta.y - antes.y) < 2,
+  };
+})();
+chequear(arrastre.visible && arrastre.dx < -380 && arrastre.dy > 40, `ventana: la ficha se mueve arrastrando su barra (${arrastre.dx}, ${arrastre.dy})`);
+chequear(arrastre.dentro, 'ventana: la ficha no se puede sacar de la pantalla');
+chequear(arrastre.volvio, 'ventana: doble clic la devuelve a su lugar');
+
+// --- modos del mapa: Densidad y Operadoras ---
+await page.evaluate(() => window.wellscope.mapa.map.jumpTo({ center: [-68.6, -38.6], zoom: 6.6 }));
+await page.click('#modos [data-modo="densidad"]');
+await page.waitForFunction(() => window.wellscope.mapa.modo() === 'densidad', { timeout: 15000 });
+await esperar(2500);
+const densidad = await page.evaluate(() => {
+  const m = window.wellscope.mapa.map;
+  const vis = (l) => m.getLayoutProperty(l, 'visibility') !== 'none';
+  return {
+    curvas: m.queryRenderedFeatures({ layers: ['dens-fill'] }).length,
+    etiquetas: m.queryRenderedFeatures({ layers: ['dens-etq'] }).length,
+    pozosOcultos: !vis('pozos') && !vis('clusters'),
+    leyenda: document.querySelector('#leyenda .leyenda__titulo').textContent,
+    itemsLeyenda: document.querySelectorAll('#leyenda .leyenda__rampa').length,
+    marcado: document.querySelector('#modos [aria-checked="true"]').dataset.modo,
+  };
+});
+await page.screenshot({ path: path.join(OUT, 'modo-densidad.png') });
+chequear(densidad.curvas > 0 && densidad.pozosOcultos, `modo densidad: curvas dibujadas y pozos ocultos (${densidad.curvas})`);
+chequear(densidad.itemsLeyenda >= 5 && densidad.marcado === 'densidad', `modo densidad: leyenda con ${densidad.itemsLeyenda} niveles`);
+
+await page.click('#modos [data-modo="operadoras"]');
+await page.waitForFunction(() => window.wellscope.mapa.modo() === 'operadoras', { timeout: 15000 });
+await esperar(2500);
+const operadoras = await page.evaluate(() => {
+  const m = window.wellscope.mapa.map;
+  const ins = m.queryRenderedFeatures({ layers: ['op-insignias'] });
+  return {
+    insignias: ins.length,
+    siglas: [...new Set(ins.map((f) => f.properties.sigla))].slice(0, 12),
+    poligonos: m.queryRenderedFeatures({ layers: ['op-fill'] }).length,
+    itemsLeyenda: document.querySelectorAll('#leyenda .leyenda__insignia').length,
+  };
+});
+await page.screenshot({ path: path.join(OUT, 'modo-operadoras.png') });
+chequear(operadoras.insignias > 5 && operadoras.poligonos > 0, `modo operadoras: ${operadoras.insignias} insignias (${operadoras.siglas.join(', ')})`);
+chequear(operadoras.itemsLeyenda >= 10, 'modo operadoras: leyenda de colores por empresa');
+
+await page.click('#modos [data-modo="pozos"]');
+await esperar(1200);
+const vuelta = await page.evaluate(() => {
+  const m = window.wellscope.mapa.map;
+  return {
+    pozos: m.getLayoutProperty('pozos', 'visibility') !== 'none',
+    densOculta: m.getLayoutProperty('dens-fill', 'visibility') === 'none',
+    leyenda: document.querySelector('#leyenda .leyenda__titulo').textContent,
+  };
+});
+chequear(vuelta.pozos && vuelta.densOculta && vuelta.leyenda === 'Tipo de pozo', 'modos: volver a Pozos restaura capas y leyenda');
+const modos = { densidad, operadoras, vuelta, arrastre };
+
 // --- modo oscuro (Fase 3): cambia el mapa base y conserva las capas propias ---
 await page.evaluate(() => document.getElementById('btn-tema').click());
 await page.waitForFunction(
@@ -593,7 +683,7 @@ await page.waitForFunction(
 await esperar(2500);
 const oscuro = await page.evaluate(() => {
   const m = window.wellscope.mapa.map;
-  const capas = ['yac-fill', 'yac-line', 'conc-sel-line', 'yac-sel-fill', 'clusters', 'pozos', 'seleccion-ring'];
+  const capas = ['yac-fill', 'yac-line', 'conc-sel-line', 'yac-sel-fill', 'clusters', 'pozos', 'seleccion-ring', 'dens-fill', 'op-insignias'];
   return {
     tema: document.documentElement.dataset.tema,
     fondo: getComputedStyle(document.body).backgroundColor,
@@ -671,6 +761,7 @@ console.log(
       cierre,
       escapeCierra,
       zoom,
+      modos,
       oscuro,
       movil,
       movilPanel,
@@ -684,6 +775,9 @@ console.log(
         path.join(OUT, 'panel-comparar.png'),
         path.join(OUT, 'panel-pozo.png'),
         capturaZoom,
+        path.join(OUT, 'ficha-movida.png'),
+        path.join(OUT, 'modo-densidad.png'),
+        path.join(OUT, 'modo-operadoras.png'),
         path.join(OUT, 'oscuro.png'),
         path.join(OUT, 'movil.png'),
         path.join(OUT, 'movil-panel.png'),

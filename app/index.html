@@ -118,9 +118,12 @@
 
   <main id="mapa" aria-label="Mapa de pozos"></main>
 
+  <div id="modos" class="modos" role="radiogroup" aria-label="Modo del mapa" hidden></div>
+
   <div id="leyenda" class="leyenda" hidden></div>
 
   <aside id="ficha" class="ficha" hidden aria-live="polite">
+    <div class="ventana__asa" id="ficha-asa" title="Arrastrá para mover la ficha · doble clic: volver a su lugar"><span aria-hidden="true"></span></div>
     <button id="ficha-cerrar" class="ficha__cerrar" type="button" title="Cerrar">✕</button>
     <div id="ficha-contenido"></div>
   </aside>
